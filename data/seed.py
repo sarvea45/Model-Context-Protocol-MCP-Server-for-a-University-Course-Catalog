@@ -27,11 +27,11 @@ def seed_database():
     db.commit()
 
     # 2. Add 5 Instructors
-    i1 = Instructor(name="Alice Smith", email="alice@univ.edu", department_id=cs.id)
-    i2 = Instructor(name="Bob Jones", email="bob@univ.edu", department_id=cs.id)
-    i3 = Instructor(name="Charlie Brown", email="charlie@univ.edu", department_id=math.id)
-    i4 = Instructor(name="Diana Prince", email="diana@univ.edu", department_id=math.id)
-    i5 = Instructor(name="Eve Adams", email="eve@univ.edu", department_id=physics.id)
+    i1 = Instructor(name="Alice Smith", email="alice@univ.edu", office="Room 101", department_id=cs.id)
+    i2 = Instructor(name="Bob Jones", email="bob@univ.edu", office="Room 102", department_id=cs.id)
+    i3 = Instructor(name="Charlie Brown", email="charlie@univ.edu", office="Room 201", department_id=math.id)
+    i4 = Instructor(name="Diana Prince", email="diana@univ.edu", office="Room 202", department_id=math.id)
+    i5 = Instructor(name="Eve Adams", email="eve@univ.edu", office="Room 301", department_id=physics.id)
     db.add_all([i1, i2, i3, i4, i5])
     db.commit()
 

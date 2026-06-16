@@ -2,7 +2,7 @@ import json
 from contextlib import asynccontextmanager
 from typing import Optional, List
 import networkx as nx
-from pydantic import AnyUrl
+from pydantic import AnyUrl, BaseModel, Field
 
 from fastapi import FastAPI, Request
 from starlette.responses import Response
@@ -16,6 +16,16 @@ from sqlalchemy.orm import Session
 from .database import SessionLocal, engine
 from .models import Department, Instructor, Course, Prerequisite
 
+class SearchCoursesInput(BaseModel):
+    query: str
+    department_code: Optional[str] = None
+
+class CourseCodeInput(BaseModel):
+    course_code: str
+
+class LookupInstructorInput(BaseModel):
+    instructor_name: str
+
 mcp_server = Server("course-catalog-server")
 
 @mcp_server.list_tools()
@@ -24,47 +34,22 @@ async def handle_list_tools() -> list[types.Tool]:
         types.Tool(
             name="search_courses",
             description="Searches the university course catalog for courses matching a query string. Can be filtered by a specific department code.",
-            inputSchema={
-                "type": "object",
-                "properties": {
-                    "query": {"type": "string"},
-                    "department_code": {"type": "string"}
-                },
-                "required": ["query"]
-            }
+            inputSchema=SearchCoursesInput.model_json_schema()
         ),
         types.Tool(
             name="get_prerequisites",
             description="Retrieves the direct prerequisites for a given course code.",
-            inputSchema={
-                "type": "object",
-                "properties": {
-                    "course_code": {"type": "string"}
-                },
-                "required": ["course_code"]
-            }
+            inputSchema=CourseCodeInput.model_json_schema()
         ),
         types.Tool(
             name="lookup_instructor",
             description="Finds an instructor's details by their name.",
-            inputSchema={
-                "type": "object",
-                "properties": {
-                    "instructor_name": {"type": "string"}
-                },
-                "required": ["instructor_name"]
-            }
+            inputSchema=LookupInstructorInput.model_json_schema()
         ),
         types.Tool(
             name="get_prerequisite_graph",
             description="Returns the full dependency graph for a course.",
-            inputSchema={
-                "type": "object",
-                "properties": {
-                    "course_code": {"type": "string"}
-                },
-                "required": ["course_code"]
-            }
+            inputSchema=CourseCodeInput.model_json_schema()
         )
     ]
 
@@ -74,8 +59,9 @@ async def handle_call_tool(name: str, arguments: dict | None) -> list[types.Text
     db = SessionLocal()
     try:
         if name == "search_courses":
-            query = arguments.get("query", "")
-            dept_code = arguments.get("department_code")
+            args = SearchCoursesInput(**arguments)
+            query = args.query
+            dept_code = args.department_code
             q = db.query(Course)
             if query:
                 q = q.filter(Course.title.ilike(f"%{query}%") | Course.description.ilike(f"%{query}%"))
@@ -86,16 +72,18 @@ async def handle_call_tool(name: str, arguments: dict | None) -> list[types.Text
             return [types.TextContent(type="text", text=json.dumps(res))]
             
         elif name == "get_prerequisites":
-            c_code = arguments.get("course_code")
+            args = CourseCodeInput(**arguments)
+            c_code = args.course_code
             course = db.query(Course).filter(Course.course_code.ilike(c_code)).first()
             if not course:
-                return [types.TextContent(type="text", text=json.dumps({"course_code": c_code, "prerequisites": []}))]
+                return [types.TextContent(type="text", text=json.dumps({"error": "Course not found"}))]
             prereqs = [{"course_code": p.course_code, "title": p.title} for p in course.prerequisites]
             res = {"course_code": course.course_code, "prerequisites": prereqs}
             return [types.TextContent(type="text", text=json.dumps(res))]
 
         elif name == "lookup_instructor":
-            i_name = arguments.get("instructor_name")
+            args = LookupInstructorInput(**arguments)
+            i_name = args.instructor_name
             instructor = db.query(Instructor).filter(Instructor.name.ilike(f"%{i_name}%")).first()
             if not instructor:
                 return [types.TextContent(type="text", text=json.dumps({"error": "Instructor not found"}))]
@@ -107,7 +95,8 @@ async def handle_call_tool(name: str, arguments: dict | None) -> list[types.Text
             return [types.TextContent(type="text", text=json.dumps(res))]
 
         elif name == "get_prerequisite_graph":
-            c_code = arguments.get("course_code")
+            args = CourseCodeInput(**arguments)
+            c_code = args.course_code
             G = nx.DiGraph()
             all_courses = db.query(Course).all()
             for c in all_courses:
